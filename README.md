@@ -15,7 +15,7 @@
 
 Official PyTorch implementation of **singable similarity** for **cross-lingual lyric retrieval**.
 This repository contains inference code and pretrained models for finding lyric lines that can be
-sung over the same melody, across languages.
+sung over the same melody, across languages. (Training code and experiments soon!)
 
 Keywords: singable similarity, lyric translation, cover song identification, lyric plagiarism, cross-lingual retrieval
 
