@@ -1,0 +1,4 @@
+torch>=2.0
+transformers>=4.40
+numpy>=1.23
+phonemizer>=3.2

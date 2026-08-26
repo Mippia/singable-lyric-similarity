@@ -1,0 +1,23 @@
+# 체크포인트는 릴리스에서 받는다
+checkpoints/
+
+# 연구 스크립트·중간 산출물은 저장소에 넣지 않는다
+# (서버 절대경로와 내부 구성이 드러난다)
+research/
+*.npy
+*.pt
+*.pth
+*.jsonl
+train_*.json
+val_*.json
+test_*.json
+
+# 캐시
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# 데이터 파일
+literal_*.json
+melody_lines.json
+*.tsv
