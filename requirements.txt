@@ -1,4 +1,7 @@
 torch>=2.0
 transformers>=4.40
 numpy>=1.23
+g2pk
+g2p_en
+jamo
 phonemizer>=3.2
