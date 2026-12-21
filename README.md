@@ -4,7 +4,7 @@
 
   <br>
 
-  <h1>🎤 Singable Lyric Similarity</h1>
+  <h1>Singable Lyric Similarity</h1>
   <h3>Lyrics Are Meant to Be Sung: Modeling Singable Similarity for <br> Cover Song Identification with Lyrics</h3>
 
   <br>
@@ -14,8 +14,8 @@
 <img alt="Singable similarity" src="docs/figure1_singable_similarity.png" />
 
 Official PyTorch implementation of **singable similarity** for **cross-lingual lyric retrieval**.
-This repository contains inference code and pretrained models for finding lyric lines that can be
-sung over the same melody, across languages. (Training code and experiments soon!)
+This repository contains inference, training and evaluation code for finding lyric lines that can be
+sung over the same melody, across languages.
 
 Keywords: singable similarity, lyric translation, cover song identification, lyric plagiarism, cross-lingual retrieval
 
@@ -34,12 +34,32 @@ crucial dimension for lyric-based music information retrieval.
 
 <img alt="Framework" src="docs/figure2_framework.png" />
 
-## 📖 Contents
+## Contents
+  - [Model](#model)
   - [Installation](#installation)
   - [Requirements](#requirements)
   - [Download Checkpoints](#download-checkpoints)
   - [Usage Inference](#usage-inference)
+  - [Usage Training](#usage-training)
+  - [Usage Evaluation](#usage-evaluation)
   - [License](#license)
+
+
+## Model
+
+SingEnc maps one lyric line to one unit vector. The singable similarity of two lines is the cosine
+of their vectors. The vector has two blocks:
+
+  - Semantic block: a linear head on a frozen `multilingual-e5-large-instruct` sentence embedding.
+  - Phoneme block: a bidirectional GRU over the IPA phonemes of the line. It takes the place of the
+    syllable embedding drawn in panel (b) above. No syllable count is given to the model.
+
+A small gate reads the line and sets the weight of each block. Both lines are encoded in the same
+way, so identical lines score 1. The model uses text only and covers Korean and English. The
+similarity of two songs is the symmetric Chamfer average of their line similarities.
+
+The first public version of this repository (v1) added separate meaning, rhyme and syllable scores.
+It is still available with `--model v1`.
 
 
 ## Installation
@@ -56,7 +76,7 @@ cd singable-lyric-similarity
 To set up their environment, please run:
 ```bash
 pip install -r requirements.txt
-sudo apt-get install espeak-ng     # required for IPA phonemization
+sudo apt-get install espeak-ng     # only for --model v1
 ```
 
 ## Download Checkpoints
@@ -65,49 +85,80 @@ To get started, download the pre-trained checkpoints:
 bash scripts/download_checkpoints.sh
 ```
 
-This fetches `checkpoints/rhyme_encoder.pt` (6 MB) from the repository's release. The
-meaning component is the pretrained `multilingual-e5-large-instruct` backbone, which
-Hugging Face downloads on first run — nothing is trained on top of it.
+This fetches `checkpoints/singenc.pt` (8 MB, release v2) and `checkpoints/rhyme_encoder.pt` (6 MB,
+release v1, only for `--model v1`). The script names any file that is not in a release yet; without
+`singenc.pt`, train the model yourself or use `--model v1`. The `multilingual-e5-large-instruct`
+backbone is downloaded by Hugging Face on first run.
 
 ## Usage Inference
 
-Retrieve the lyric line that can be sung over the same melody as the query. `singability`
-scores meaning, rhyme and syllable count as one value; `semantic` scores meaning alone.
+Retrieve the lyric line that can be sung over the same melody as the query. `singability` is the
+score of the model; `semantic` is the cosine of the frozen sentence embeddings, meaning alone.
+The lines in `examples/demo_en.txt` were written for this example.
 
 ```bash
-python inference.py --query "낡은 일기장이 내 손에 잡혀" --gallery examples/en_lines.txt --topk 5
+python inference.py --query "창밖에 비가 내리는 밤이야" --gallery examples/demo_en.txt --topk 3
 ```
 
 ```
-Query: "낡은 일기장이 내 손에 잡혀"  (11 syllables)
-Gallery: 368 lines · singability
+Query: "창밖에 비가 내리는 밤이야"  (11 syllables)
+Gallery: 12 lines · singability
 
   rank   score  #syl  lyric
-     1   3.880    11  Bursting with dreams that I once had in my heart   <- ground truth
-     2   3.656    10  All my stories hidden deep inside me
-     3   3.491     7  Flipping through my old diary
-     4   2.845    11  We used to walk together down this winding road
-     5   2.760    11  For your happiness, I have lost all of me
+     1   0.725    11  Outside my window the rain falls all night long
+     2   0.677    17  It is a night when the rain keeps coming down outside of the window
+     3   0.444    13  The rain has washed away the dust from the parking lot
 ```
 
-The ground truth is the official English lyric written for this melodic slot, and it has the
-same 11 syllables as the query. Scoring meaning alone puts it third and promotes a line
-that says what the query says — an old diary in hand — in seven syllables that will not fit:
+Scoring meaning alone puts first a line that says the same thing in 17 syllables:
 
 ```bash
-python inference.py --query "낡은 일기장이 내 손에 잡혀" --gallery examples/en_lines.txt --topk 5 --score semantic
+python inference.py --query "창밖에 비가 내리는 밤이야" --gallery examples/demo_en.txt --topk 3 --score semantic
 ```
 
 ```
+Query: "창밖에 비가 내리는 밤이야"  (11 syllables)
+Gallery: 12 lines · semantic
+
   rank   score  #syl  lyric
-     1   4.490     7  Flipping through my old diary
-     2   2.717    10  All my stories hidden deep inside me
-     3   2.525    11  Bursting with dreams that I once had in my heart   <- ground truth
-     4   2.032     6  Empty-handed, now I'm lost
-     5   1.902    12  You don't realize deep inside that I'm broken
+     1   0.906    17  It is a night when the rain keeps coming down outside of the window
+     2   0.902    11  Outside my window the rain falls all night long
+     3   0.846     3  Rain tonight
 ```
 
 `--gallery` takes a `.txt` file with one lyric line per row, or a directory of such files.
+
+To score two given lines, or two songs with one lyric line per row:
+
+```bash
+python compare.py --a "창밖에 비가 내리는 밤이야" --b "Outside my window the rain falls all night long"
+python compare.py --song_a song_ko.txt --song_b song_en.txt
+```
+
+## Usage Training
+
+Training data is a JSON-lines file of line pairs that are sung to the same melody, with `src` in
+Korean and `tgt` in English. The lyrics we trained on are not included.
+
+```
+{"src": "창밖에 비가 내리는 밤이야", "tgt": "Outside my window the rain falls all night long"}
+```
+
+```bash
+python train.py --train train.jsonl --dev dev.jsonl --out checkpoints/singenc.pt
+```
+
+## Usage Evaluation
+
+```bash
+python -m evaluation.line_matching --test test.jsonl     # cross-lingual line matching: mAP, R@1/5/10
+python -m evaluation.cover_song --songs songs.json       # cover song identification: mAP, MR1
+python -m evaluation.lyric_source --gt gt.json --gt_seg gt_seg.json --asr_seg asr_seg.json
+```
+
+The last one repeats cover song identification with the lyric lines from three sources: ground
+truth, a segmentation model, and speech recognition. Input formats are described at the top of
+each script.
 
 ## License
 Private research code. Not for redistribution.
